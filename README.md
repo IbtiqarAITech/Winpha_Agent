@@ -1,1 +1,339 @@
-# Winpha_Agent
+# POC — Agent IA de traitement des rejets RO / AMC (Winpharma)
+
+## 1. Objectif du POC
+
+Ce POC a pour but de **prouver la capacité de raisonnement métier** d'un agent logiciel chargé de traiter les rejets de facturation en officine.
+
+### Hors périmètre du POC
+
+Il ne cherche **PAS** à :
+- ✗ S'intégrer techniquement à Winpharma
+- ✗ Renvoyer des factures automatiquement
+- ✗ Remplacer le pharmacien
+
+### Dans le périmètre du POC
+
+Il cherche **UNIQUEMENT** à démontrer que :
+- ✓ Les rejets sont bien compris
+- ✓ Les décisions sont cohérentes
+- ✓ Les actions proposées sont sûres
+- ✓ Tout est traçable et explicable
+
+---
+
+## 2. Problème métier réel
+
+### Contexte
+
+Une pharmacie télétransmet des factures :
+- au **Régime Obligatoire (RO)** – Sécurité sociale
+- aux **complémentaires santé (AMC)** – mutuelles
+
+Une partie de ces factures est **rejetée**.
+
+### Situation actuelle
+
+Le traitement des rejets est :
+- 🔴 Manuel et répétitif
+- 🔴 Peu tracé et source d'erreurs
+- 🔴 Causant des blocages financiers inutiles
+
+Les messages de rejet sont souvent :
+- Techniques et incomplets
+- Ambigus et différents selon l'organisme
+
+👉 **Résultat** : perte de temps, stress, renvois inutiles, boucles de rejet.
+
+---
+
+## 3. Principe du POC (métaphore simple)
+
+Ce POC est **un atelier de tri**, **pas une usine automatique**.
+
+**Flux simple :**
+1. Les rejets entrent
+2. L'agent les observe
+3. Il explique ce qu'il voit
+4. Il dit ce qu'il faudrait faire
+5. Il dit aussi ce qu'il **ne doit PAS** faire
+
+⚠️ L'agent **ne touche jamais directement aux factures**.
+
+---
+
+## 4. Périmètre fonctionnel du POC
+
+### Ce que le POC FAIT ✓
+
+- ✓ Lire une liste de rejets simulés
+- ✓ Construire un objet métier `Rejet`
+- ✓ Classer chaque rejet dans une **famille métier**
+- ✓ Appliquer des règles de sécurité strictes
+- ✓ Produire une décision claire et justifiée
+- ✓ Tracer toutes les décisions dans un journal d'audit
+
+### Ce que le POC NE FAIT PAS ✗
+
+- ✗ Connexion Winpharma
+- ✗ Renvoi réel de facture
+- ✗ Modification des données patient
+- ✗ Messages envoyés (patient / organisme)
+- ✗ Intelligence artificielle avancée (pas d'IA générative)
+
+---
+
+## 5. Architecture du projet
+
+```
+poc-rejets-winpharma/
+│
+├── README.md
+├── requirements.txt
+│
+├── data/
+│   └── rejets_exemples.json
+│
+├── engine/
+│   ├── __init__.py
+│   ├── models.py          # Objets métier
+│   ├── classifier.py      # Qualification métier
+│   ├── rules.py           # Règles de sécurité
+│   └── decision.py        # Logique de décision
+│
+├── audit/
+│   └── audit.log          # Journal d'audit (append-only)
+│
+├── output/
+│   └── decisions.json     # Résultat final
+│
+└── main.py                # Point d'entrée / orchestrateur
+```
+
+---
+
+## 6. Description détaillée des composants
+
+### 6.1 `data/rejets_exemples.json`
+
+**Rôle** : Données d'entrée du POC (rejets simulés)
+
+Chaque rejet représente **un retour RO ou AMC réel**, simplifié. C'est la **matière première**.
+
+**Exemple de structure :**
+
+```json
+{
+  "id_rejet": "R001",
+  "type": "RO",
+  "organisme": "CPAM",
+  "code_rejet": "201",
+  "libelle": "Droits non ouverts",
+  "id_facture": "F123",
+  "id_patient": "P456",
+  "historique_renvois": 0
+}
+```
+
+### 6.2 `engine/models.py` — Le langage métier
+
+**Objectif** : Définir les objets métier fondamentaux
+
+**Contient :**
+- `Rejet` – Un rejet brut depuis RO/AMC
+- `Decision` – La décision de l'agent
+- `ActionRecommandee` – L'action à proposer
+
+⚠️ **Règle fondamentale** : Aucune logique métier ici. Uniquement des structures claires et explicites.
+
+> **Pourquoi c'est critique** : Si le langage métier est mauvais, tout le système est faux.
+
+### 6.3 `engine/classifier.py` — La qualification métier
+
+**Rôle** : Traduire un rejet brut en **famille métier**
+
+**Familles métier du POC :**
+- `DROITS` – Problème de droits du patient
+- `ORGANISME` – Problème administratif avec RO/AMC
+- `PRESCRIPTION` – Dépassement de délai
+- `TECHNIQUE` – Erreur de format/transmission
+- `INCONNU` – Impossible à classer
+
+**Approche** : Volontairement simple et **déterministe** (pas de magie IA)
+
+### 6.4 `engine/rules.py` — Les garde-fous non négociables
+
+**Rôle** : Contenir les règles strictes, sans interprétation
+
+**Exemples de règles :**
+- 🔴 Interdiction de renvoi si information manquante
+- 🔴 Anti-doublon : pas 2 renvois identiques
+- 🔴 Blocage après N rejets identiques
+- 🔴 Arrêt automatique en cas de boucle
+
+> **Métaphore** : Ce sont les **freins et les airbags**, pas le moteur.
+
+Ces règles ont **priorité absolue** sur toute décision.
+
+### 6.5 `engine/decision.py` — Le cerveau métier
+
+**Rôle** : Produire une décision finale
+
+**Entrées :**
+- Classification (famille)
+- Règles applicables
+- Contexte du rejet
+
+**Sortie : `Decision` contenant :**
+- Statut métier (ex: "À rédiscuter avec l'organisme")
+- Action recommandée (ex: "Renvoyer avec justificatif")
+- Action **interdite** (ce qu'on ne doit PAS faire)
+- Raison explicite et lisible
+
+⚠️ **Règle critique** : Aucune décision sans justification.
+
+### 6.6 `audit/audit.log` — Journal d'audit
+
+**Format** : Fichier append-only (on ajoute, on ne modifie pas)
+
+**Chaque ligne trace :**
+```
+[timestamp] | état_avant | état_après | décision | raison
+```
+
+**Objectif :**
+- 📋 Audit complet
+- 🔍 Compréhension du parcours
+- ↩️ Rollback futur si nécessaire
+
+### 6.7 `output/decisions.json` — Résultat final
+
+**Format** : Fichier JSON lisible par humain
+
+**Contient pour chaque rejet :**
+- Sa famille métier
+- Son statut
+- La décision proposée
+- La raison
+- La prochaine action
+
+C'est le **tableau de bord opérationnel** du POC.
+
+**Exemple :**
+
+```json
+{
+  "id_rejet": "R001",
+  "famille": "DROITS",
+  "statut": "À rédiscuter",
+  "decision": "Renvoyer avec preuve de droits",
+  "raison": "Code 201 = droits non ouverts. Demander à patient.",
+  "actions_autorisees": ["renvoi_avec_justificatif"],
+  "actions_interdites": ["renvoi_automatique"],
+  "timestamp": "2026-02-09T14:32:00Z"
+}
+```
+
+### 6.8 `main.py` — Orchestrateur
+
+**Rôle** : Diriger l'exécution
+
+**Responsabilités :**
+1. Charger les rejets depuis `rejets_exemples.json`
+2. Appeler le moteur de décision (`decision.py`)
+3. Sauvegarder les résultats dans `decisions.json`
+4. Enregistrer chaque étape dans `audit.log`
+
+⚠️ **Aucune logique métier ici** – C'est de l'orchestration pure.
+
+---
+
+## 7. Règles fondamentales du POC
+
+| Règle | Justification |
+|-------|--------------|
+| Une décision = une raison écrite | Traçabilité et compréhension |
+| Si doute → statut "À arbitrer" | Éviter les erreurs |
+| Jamais de renvoi automatique | Sécurité absolue |
+| Pas de renvoi si pièce manquante | Éviter les boucles infinies |
+| **Tout est traçable** | Audit pour la CNIL / CFT |
+| **Les règles bloquantes ont priorité** | Les freins avant l'accélérateur |
+
+---
+
+## 8. Critères de réussite du POC
+
+Le POC est **réussi** si :
+
+✓ On peut ouvrir et lire `decisions.json`
+
+✓ Pour **chaque rejet**, on comprend :
+- Pourquoi il est classé dans cette famille
+- Ce qu'il faut faire
+- Ce qu'il **ne doit PAS** faire
+
+✓ **Aucune action dangereuse** n'est proposée
+
+✓ Le journal d'audit permet de **rejouer chaque décision**
+
+> Si ces critères sont remplis, le raisonnement métier est **validé**.
+
+---
+
+## 9. Ce que ce POC prépare pour la suite
+
+Ce POC **pose les fondations** pour :
+
+- 🔵 Intégration Winpharma (API ou alternative)
+- 🔵 Assistance IA à la classification (LLM)
+- 🔵 Automatisation partielle et sécurisée
+- 🔵 Reporting quotidien
+- 🔵 Gestion des relances
+
+⚠️ **Rien de tout cela n'est dans le POC.**
+
+---
+
+## 10. Philosophie finale
+
+### Priorités du projet
+
+Ce projet place en **1er, 2e et 3e** :
+
+1. **🔒 Sécurité** – Aucune action dangereuse
+2. **📋 Traçabilité** – Chaque décision est loggée
+3. **🧠 Compréhension métier** – Pas de magie, de l'explicable
+
+### Principe fondateur
+
+> **Avant d'automatiser, on doit comprendre et expliquer.**
+
+C'est la **seule approche acceptable** en facturation santé.
+
+---
+
+## 11. Points de contact et maintenance
+
+- **Responsable métier** : [À remplir]
+- **Responsable technique** : [À remplir]
+- **Dernière mise à jour** : 2026-02-09
+
+---
+
+## Prochaines étapes
+
+Pour advanced le POC :
+
+1. ✏️ Écrire **`models.py` complet** (aligné avec ce README)
+2. 📝 Implémenter **`classifier.py`**
+3. 🛑 Ajouter **`rules.py`** avec les garde-fous
+4. 🧠 Coder **`decision.py`** (cœur du moteur)
+5. 🔄 Tester le flux complet dans **`main.py`**
+
+**Commande de démarrage :**
+```bash
+python main.py
+```
+
+Qui génère :
+- `output/decisions.json`
+- `audit/audit.log` (mis à jour)

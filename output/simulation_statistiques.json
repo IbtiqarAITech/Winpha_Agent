@@ -1,0 +1,22 @@
+{
+  "total_rejets": 10,
+  "rejets_valides": 10,
+  "rejets_invalides": 0,
+  "par_famille": {
+    "DROITS": 4,
+    "ORGANISME": 1,
+    "TECHNIQUE": 2,
+    "PRESCRIPTION": 2,
+    "INCONNU": 1
+  },
+  "par_type": {
+    "RO": 7,
+    "AMC": 3
+  },
+  "par_organisme": {
+    "CPAM": 7,
+    "AESIO": 2,
+    "MUTUELLE_TEST": 1
+  },
+  "date_export": 1770635927.915792
+}
