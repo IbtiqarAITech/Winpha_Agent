@@ -37,7 +37,17 @@ class ParserBase(ABC):
             "historique_renvois": int(rejet.get("historique_renvois", 0)),
             "date_rejet": rejet.get("date_rejet"),
             "famille_attendue": rejet.get("famille_attendue"),
-            "raison_attendue": rejet.get("raison_attendue")
+            "raison_attendue": rejet.get("raison_attendue"),
+            "date_soins": rejet.get("date_soins"),
+            "date_facturation": rejet.get("date_facturation"),
+            "id_beneficiaire": rejet.get("id_beneficiaire"),
+            "piece_manquante": rejet.get("piece_manquante", False),
+            "attente_organisme": rejet.get("attente_organisme", False),
+            "deja_acceptee": rejet.get("deja_acceptee", False),
+            "deja_renvoyee_sans_changement": rejet.get("deja_renvoyee_sans_changement", False),
+            "historique_rejets": int(rejet.get("historique_rejets", rejet.get("historique_renvois", 0))),
+            "renvois_techniques_sans_progres": int(rejet.get("renvois_techniques_sans_progres", 0)),
+            "motif_identique_apres_correction": rejet.get("motif_identique_apres_correction", False),
         }
 
 
