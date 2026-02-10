@@ -8,6 +8,7 @@ from pathlib import Path
 import json
 from engine.parsers import ParserFactory, exporter_json
 from engine.models import Rejet, FamilleRejet
+from engine.analytics import build_exploration_report
 
 
 def simulation_complete():
@@ -185,8 +186,33 @@ def simulation_complete():
     print(f"✅ Statistiques exportées : {output_path_2}")
     
     print()
-    
-    
+
+
+    # ÉTAPE 8B : EXPLORATION ET RISQUE
+    print("🧭 ÉTAPE 8B : Exploration qualité & risque")
+    print("-" * 80)
+
+    exploration_report = build_exploration_report(rejets_dicts)
+    risk_distribution = exploration_report["renvoi_risk_distribution"]
+    print(
+        f"Risque de boucle renvoi -> faible: {risk_distribution['faible']}, "
+        f"moyen: {risk_distribution['moyen']}, élevé: {risk_distribution['élevé']}"
+    )
+
+    quality = exploration_report["data_quality"]
+    print(
+        f"Qualité données -> champs manquants: {len(quality['missing_required_fields'])}, "
+        f"factures dupliquées: {len(quality['duplicate_factures'])}, "
+        f"patients dupliqués: {len(quality['duplicate_patients'])}"
+    )
+
+    output_path_3 = output_dir / "simulation_exploration.json"
+    with open(output_path_3, 'w', encoding='utf-8') as f:
+        json.dump(exploration_report, f, indent=2, ensure_ascii=False)
+    print(f"✅ Rapport d'exploration exporté : {output_path_3}")
+
+    print()
+
     # ÉTAPE 9 : RÉSUMÉ FINAL
     print("=" * 80)
     print("📋 RÉSUMÉ FINAL")
@@ -204,6 +230,7 @@ def simulation_complete():
     Fichiers générés        :
       • {output_path_1}
       • {output_path_2}
+      • {output_path_3}
     """)
     
     print("=" * 80)

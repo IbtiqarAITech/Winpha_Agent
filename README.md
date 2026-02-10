@@ -96,9 +96,9 @@ poc-rejets-winpharma/
 ├── engine/
 │   ├── __init__.py
 │   ├── models.py          # Objets métier
-│   ├── classifier.py      # Qualification métier
-│   ├── rules.py           # Règles de sécurité
-│   └── decision.py        # Logique de décision
+│   ├── parsers.py         # Parseurs multi-formats (JSON/CSV/EDI/API)
+│   ├── simulation.py      # Workflow de validation + export
+│   └── analytics.py       # Exploration qualité et risque de renvoi
 │
 ├── audit/
 │   └── audit.log          # Journal d'audit (append-only)
