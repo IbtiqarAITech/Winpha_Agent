@@ -337,3 +337,18 @@ python main.py
 Qui génère :
 - `output/decisions.json`
 - `audit/audit.log` (mis à jour)
+
+
+
+## 8. Restructuration architecture (mission client)
+
+Le moteur opérationnel est désormais centré sur `engine/workflow.py` pour couvrir les besoins client de fiabilité, sécurité et performance :
+
+- **Classification métier** en 4 familles prioritaires : droits/filiation, organisme, prescription, technique.
+- **Priorisation opérationnelle** en P1/P2/P3/P4 avec blocage automatique du renvoi en attente de pièces/clarification.
+- **Garde-fous obligatoires** intégrés : anti-doublon, arrêt des boucles (>=3 rejets), stop renvoi technique sans progrès, arbitrage forcé.
+- **Audit trail structuré** avec entrées avant/après (champ, raison, horodatage, id facture/rejet).
+- **Rollback** via reconstitution des valeurs antérieures à partir du patch d'audit.
+- **Templates de messages** patient et organisme conformes au périmètre métier.
+
+Ce design permet un traitement autonome tout en conservant des limites strictes pour éviter les renvois dangereux ou inutiles.
