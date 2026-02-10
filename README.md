@@ -337,3 +337,42 @@ python main.py
 Qui génère :
 - `output/decisions.json`
 - `audit/audit.log` (mis à jour)
+
+
+
+## 8. Restructuration architecture (mission client)
+
+Le moteur opérationnel est désormais centré sur `engine/workflow.py` pour couvrir les besoins client de fiabilité, sécurité et performance :
+
+- **Classification métier** en 4 familles prioritaires : droits/filiation, organisme, prescription, technique.
+- **Priorisation opérationnelle** en P1/P2/P3/P4 avec blocage automatique du renvoi en attente de pièces/clarification.
+- **Garde-fous obligatoires** intégrés : anti-doublon, arrêt des boucles (>=3 rejets), stop renvoi technique sans progrès, arbitrage forcé.
+- **Audit trail structuré** avec entrées avant/après (champ, raison, horodatage, id facture/rejet).
+- **Rollback** via reconstitution des valeurs antérieures à partir du patch d'audit.
+- **Templates de messages** patient et organisme conformes au périmètre métier.
+
+Ce design permet un traitement autonome tout en conservant des limites strictes pour éviter les renvois dangereux ou inutiles.
+
+## 12. Commandes pour tester et exécuter le workflow
+
+### Pré-requis
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+### Lancer les tests
+```bash
+pytest -q
+```
+
+### Exécuter le workflow sur un lot de rejets
+```bash
+python -m engine.workflow_runner --input data/rejets_exemples.json --output output/workflow_decisions.json
+```
+
+### Vérifier rapidement la sortie
+```bash
+python -c "import json; d=json.load(open('output/workflow_decisions.json', encoding='utf-8')); print('Nombre de rejets traités:', len(d)); print('Exemple première décision:', d[0]['resultat']['statut'])"
+```
