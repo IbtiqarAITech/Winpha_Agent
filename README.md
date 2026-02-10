@@ -321,7 +321,7 @@ C'est la **seule approche acceptable** en facturation santé.
 
 ## Prochaines étapes
 
-Pour advanced le POC :
+Pour faire évoluer le POC :
 
 1. ✏️ Écrire **`models.py` complet** (aligné avec ce README)
 2. 📝 Implémenter **`classifier.py`**
@@ -340,7 +340,7 @@ Qui génère :
 
 
 
-## 8. Restructuration architecture (mission client)
+## Annexe A — Restructuration architecture (mission client)
 
 Le moteur opérationnel est désormais centré sur `engine/workflow.py` pour couvrir les besoins client de fiabilité, sécurité et performance :
 
@@ -352,3 +352,27 @@ Le moteur opérationnel est désormais centré sur `engine/workflow.py` pour cou
 - **Templates de messages** patient et organisme conformes au périmètre métier.
 
 Ce design permet un traitement autonome tout en conservant des limites strictes pour éviter les renvois dangereux ou inutiles.
+
+## 12. Commandes pour tester et exécuter le workflow
+
+### Pré-requis
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+### Lancer les tests
+```bash
+pytest -q
+```
+
+### Exécuter le workflow sur un lot de rejets
+```bash
+python -m engine.workflow_runner --input data/rejets_exemples.json --output output/workflow_decisions.json
+```
+
+### Vérifier rapidement la sortie
+```bash
+python -c "import json; d=json.load(open('output/workflow_decisions.json', encoding='utf-8')); print('Nombre de rejets traités:', len(d)); print('Exemple première décision:', d[0]['resultat']['statut'])"
+```
