@@ -321,7 +321,7 @@ C'est la **seule approche acceptable** en facturation santé.
 
 ## Prochaines étapes
 
-Pour advanced le POC :
+Pour faire évoluer le POC :
 
 1. ✏️ Écrire **`models.py` complet** (aligné avec ce README)
 2. 📝 Implémenter **`classifier.py`**
@@ -340,7 +340,7 @@ Qui génère :
 
 
 
-## 8. Restructuration architecture (mission client)
+## Annexe A — Restructuration architecture (mission client)
 
 Le moteur opérationnel est désormais centré sur `engine/workflow.py` pour couvrir les besoins client de fiabilité, sécurité et performance :
 
