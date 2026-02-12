@@ -376,3 +376,76 @@ python -m engine.workflow_runner --input data/rejets_exemples.json --output outp
 ```bash
 python -c "import json; d=json.load(open('output/workflow_decisions.json', encoding='utf-8')); print('Nombre de rejets traités:', len(d)); print('Exemple première décision:', d[0]['resultat']['statut'])"
 ```
+
+---
+
+## 7. Scénario réel "grande base factures" + workflow détaillé + dashboard temps réel
+
+Le module `engine/real_scenario.py` ajoute un **cas d'usage proche production** pour simuler un volume massif, expliquer le fonctionnement par sous-bloc, puis monitorer le traitement en continu.
+
+### Sous-bloc A — Génération d'une base volumineuse
+
+**But :** reproduire une pharmacie multi-organismes avec beaucoup de factures et un pourcentage réaliste de rejets.
+
+**Entrées :**
+- `num_invoices` (ex: 10 000)
+- `rejection_ratio` (ex: 18%)
+- `seed` (reproductibilité)
+
+**Sorties :**
+- `factures[]` : base facturation simulée (montants, patients, dates, organisme)
+- `rejets[]` : événements de rejet enrichis (historique, pièces manquantes, signaux de boucle)
+
+**Comment ça fonctionne :**
+1. Création d'identifiants facture/patient réalistes.
+2. Répartition RO/AMC et organismes (CPAM, MGEN, ALMERYS, ...).
+3. Injection de motifs de rejet fréquents (`201`, `302`, `500`, ...).
+4. Ajout de facteurs de risque utiles au workflow (historique, attente organisme, etc.).
+
+### Sous-bloc B — Exécution workflow par lot glissant
+
+**But :** traiter un flux important sans attendre la fin complète du lot.
+
+**Mécanisme :**
+- Les rejets sont découpés en **batches** (`batch_size`).
+- Chaque rejet passe dans `RejetWorkflowEngine.process_rejet`.
+- Après chaque batch, un snapshot KPI est calculé.
+
+**KPI calculés à chaque snapshot :**
+- volumétrie traitée (`processed/total`)
+- nombre de dossiers "prêts à renvoyer"
+- nombre de dossiers bloqués (arbitrage)
+- dossiers en attente patient / organisme
+- top 3 organismes les plus contributeurs
+
+### Sous-bloc C — Dashboard de monitoring temps réel
+
+Le dashboard est rendu en console par `render_console_dashboard(snapshot)`.
+
+Exemple de lecture opérationnelle :
+- si "Bloqués à arbitrer" monte vite → escalade métier immédiate,
+- si "Attente organisme" est dominant → besoin de relance concentrée,
+- si "Prêts à renvoyer" est élevé → prioriser l'équipe de correction/renvoi.
+
+### Lancer le scénario complet
+
+```bash
+python -m engine.real_scenario
+```
+
+Fichiers produits :
+- `output/scenario_factures_massif.json`
+- `output/dashboard_snapshots.json`
+
+Vous pouvez aussi piloter les paramètres depuis Python :
+
+```python
+from engine.real_scenario import export_scenario_and_dashboard
+
+export_scenario_and_dashboard(
+    output_dir="output",
+    num_invoices=20000,
+    rejection_ratio=0.22,
+    batch_size=500,
+)
+```
