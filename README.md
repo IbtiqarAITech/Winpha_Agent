@@ -449,3 +449,48 @@ export_scenario_and_dashboard(
     batch_size=500,
 )
 ```
+
+---
+
+## 13. Commandes complètes (application + dashboard GUI + tests)
+
+### Installation
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+### 1) Lancer le workflow standard (lot JSON exemple)
+```bash
+python -m engine.workflow_runner \
+  --input data/rejets_exemples.json \
+  --output output/workflow_decisions.json
+```
+
+### 2) Lancer la simulation massive en console (centaines/milliers de factures)
+```bash
+python -m engine.real_scenario
+```
+
+Fichiers générés:
+- `output/scenario_factures_massif.json`
+- `output/dashboard_snapshots.json`
+- `output/workflow_decisions_massif.json`
+
+### 3) Lancer le Dashboard GUI Streamlit temps réel
+```bash
+streamlit run app_streamlit.py
+```
+
+Puis ouvrir l'URL affichée par Streamlit (par défaut: `http://localhost:8501`).
+
+### 4) Lancer tous les tests
+```bash
+pytest -q
+```
+
+### 5) Lancer uniquement les tests du scénario massif
+```bash
+pytest -q tests/test_real_scenario.py
+```

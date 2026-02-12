@@ -3,30 +3,31 @@
 Ce module propose trois sous-blocs :
 1) Génération d'un dataset "proche terrain" (factures + rejets RO/AMC).
 2) Exécution du workflow existant sur un flux progressif.
-3) Dashboard temps réel en console pour piloter la charge opérationnelle.
+3) Dashboard temps réel (console + base de données pour GUI Streamlit).
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import random
 import time
-from typing import Any, Dict, Iterable, List
+from typing import Any, Dict, Iterable, List, Tuple
 
 from engine.workflow import RejetWorkflowEngine
 
 
-ORGANISMES = ["CPAM", "MGEN", "ALMERYS", "VIAMEDIS", "MALAKOFF"]
+ORGANISMES = ["CPAM", "MGEN", "ALMERYS", "VIAMEDIS", "MALAKOFF", "HARMONIE", "AG2R"]
 CODES_REJET = [
     ("201", "Droits non ouverts"),
     ("302", "Contrat AMC invalide"),
     ("500", "Erreur technique lot télétransmission"),
     ("411", "Prescription hors délai"),
     ("412", "Prescripteur introuvable"),
+    ("215", "Bénéficiaire inconnu"),
 ]
 
 
@@ -40,7 +41,8 @@ class DashboardSnapshot:
     blocked: int
     waiting_patient: int
     waiting_organisme: int
-    top_organismes: List[tuple[str, int]]
+    technical_incident: int
+    top_organismes: List[Tuple[str, int]]
     updated_at: str
 
 
@@ -50,11 +52,7 @@ def generate_large_invoice_scenario(
     rejection_ratio: float = 0.18,
     seed: int = 42,
 ) -> Dict[str, List[Dict[str, Any]]]:
-    """Construit un scénario réaliste avec base volumineuse de factures et rejets.
-
-    - num_invoices: taille de la base factures.
-    - rejection_ratio: proportion de factures produisant un rejet RO/AMC.
-    """
+    """Construit un scénario réaliste avec base volumineuse de factures et rejets."""
     rng = random.Random(seed)
     invoices: List[Dict[str, Any]] = []
     rejets: List[Dict[str, Any]] = []
@@ -74,6 +72,7 @@ def generate_large_invoice_scenario(
             "montant": round(rng.uniform(4.5, 420.0), 2),
             "date_facturation": (start_date + timedelta(days=rng.randint(0, 90))).date().isoformat(),
             "type_flux": type_rejet,
+            "lot_journalier": f"L{rng.randint(1, 180):04d}",
         }
         invoices.append(invoice)
 
@@ -113,9 +112,53 @@ def _build_snapshot(results: Iterable[Dict[str, Any]], total: int) -> DashboardS
         blocked=sum(1 for row in result_list if "Bloqué" in row["statut"]),
         waiting_patient=sum(1 for row in result_list if "Attente patient" in row["statut"]),
         waiting_organisme=sum(1 for row in result_list if "Attente organisme" in row["statut"]),
-        top_organismes=organisme_counter.most_common(3),
+        technical_incident=sum(1 for row in result_list if "Incident technique" in row["statut"]),
+        top_organismes=organisme_counter.most_common(5),
         updated_at=datetime.utcnow().isoformat(timespec="seconds"),
     )
+
+
+def run_realtime_monitoring_detailed(
+    rejets: List[Dict[str, Any]],
+    batch_size: int = 250,
+    refresh_delay_s: float = 0.0,
+) -> Dict[str, List[Dict[str, Any]]]:
+    """Exécute le workflow et retourne snapshots + décisions détaillées."""
+    engine = RejetWorkflowEngine()
+    detailed_results: List[Dict[str, Any]] = []
+    snapshots: List[DashboardSnapshot] = []
+
+    for i in range(0, len(rejets), batch_size):
+        batch = rejets[i : i + batch_size]
+        for rejet in batch:
+            plan = engine.process_rejet(rejet)
+            detailed_results.append(
+                {
+                    "id_rejet": rejet["id_rejet"],
+                    "id_facture": rejet["id_facture"],
+                    "id_patient": rejet["id_patient"],
+                    "organisme": rejet["organisme"],
+                    "code_rejet": rejet["code_rejet"],
+                    "libelle": rejet["libelle"],
+                    "statut": plan.statut.value,
+                    "famille": plan.famille.value,
+                    "priorite": plan.priorite.value,
+                    "can_resend": plan.can_resend,
+                    "blocked_reason": plan.blocked_reason,
+                    "alertes": plan.alertes,
+                    "prochaine_action": plan.prochaine_action,
+                    "date_relance": plan.date_relance,
+                }
+            )
+
+        snapshots.append(_build_snapshot(detailed_results, len(rejets)))
+        if refresh_delay_s > 0:
+            time.sleep(refresh_delay_s)
+
+    return {
+        "snapshots": [asdict(s) for s in snapshots],
+        "decisions": detailed_results,
+    }
 
 
 def run_realtime_monitoring(
@@ -123,28 +166,9 @@ def run_realtime_monitoring(
     batch_size: int = 250,
     refresh_delay_s: float = 0.0,
 ) -> List[DashboardSnapshot]:
-    """Exécute le workflow existant en continu et retourne les snapshots temps réel."""
-    engine = RejetWorkflowEngine()
-    results: List[Dict[str, Any]] = []
-    snapshots: List[DashboardSnapshot] = []
-
-    for i in range(0, len(rejets), batch_size):
-        batch = rejets[i : i + batch_size]
-        for rejet in batch:
-            plan = engine.process_rejet(rejet)
-            results.append(
-                {
-                    "id_rejet": rejet["id_rejet"],
-                    "organisme": rejet["organisme"],
-                    "statut": plan.statut.value,
-                }
-            )
-
-        snapshots.append(_build_snapshot(results, len(rejets)))
-        if refresh_delay_s > 0:
-            time.sleep(refresh_delay_s)
-
-    return snapshots
+    """Compatibilité: retourne uniquement la liste des snapshots."""
+    payload = run_realtime_monitoring_detailed(rejets, batch_size=batch_size, refresh_delay_s=refresh_delay_s)
+    return [DashboardSnapshot(**row) for row in payload["snapshots"]]
 
 
 # --- SOUS-BLOC 3 : Dashboard console temps réel -----------------------------------
@@ -163,6 +187,7 @@ def render_console_dashboard(snapshot: DashboardSnapshot) -> str:
                 f"Bloqués à arbitrer  : {snapshot.blocked}",
                 f"Attente patient     : {snapshot.waiting_patient}",
                 f"Attente organisme   : {snapshot.waiting_organisme}",
+                f"Incident technique  : {snapshot.technical_incident}",
                 f"Top organismes      : {top_orga}",
                 "=" * 72,
             ]
@@ -178,26 +203,26 @@ def export_scenario_and_dashboard(
 ) -> Dict[str, str]:
     """Pipeline complet: génère le scénario, exécute monitoring et exporte en JSON."""
     scenario = generate_large_invoice_scenario(num_invoices=num_invoices, rejection_ratio=rejection_ratio)
-    snapshots = run_realtime_monitoring(scenario["rejets"], batch_size=batch_size)
+    monitoring = run_realtime_monitoring_detailed(scenario["rejets"], batch_size=batch_size)
 
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
 
     scenario_path = output / "scenario_factures_massif.json"
     snapshots_path = output / "dashboard_snapshots.json"
+    decisions_path = output / "workflow_decisions_massif.json"
 
     scenario_path.write_text(json.dumps(scenario, ensure_ascii=False, indent=2), encoding="utf-8")
-    snapshots_path.write_text(
-        json.dumps([s.__dict__ for s in snapshots], ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    snapshots_path.write_text(json.dumps(monitoring["snapshots"], ensure_ascii=False, indent=2), encoding="utf-8")
+    decisions_path.write_text(json.dumps(monitoring["decisions"], ensure_ascii=False, indent=2), encoding="utf-8")
 
-    if snapshots:
-        print(render_console_dashboard(snapshots[-1]))
+    if monitoring["snapshots"]:
+        print(render_console_dashboard(DashboardSnapshot(**monitoring["snapshots"][-1])))
 
     return {
         "scenario": str(scenario_path),
         "dashboard": str(snapshots_path),
+        "decisions": str(decisions_path),
         "total_factures": str(len(scenario["factures"])),
         "total_rejets": str(len(scenario["rejets"])),
     }
