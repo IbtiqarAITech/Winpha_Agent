@@ -376,3 +376,175 @@ python -m engine.workflow_runner --input data/rejets_exemples.json --output outp
 ```bash
 python -c "import json; d=json.load(open('output/workflow_decisions.json', encoding='utf-8')); print('Nombre de rejets traités:', len(d)); print('Exemple première décision:', d[0]['resultat']['statut'])"
 ```
+
+---
+
+## 7. Scénario réel "grande base factures" + workflow détaillé + dashboard temps réel
+
+Le module `engine/real_scenario.py` ajoute un **cas d'usage proche production** pour simuler un volume massif, expliquer le fonctionnement par sous-bloc, puis monitorer le traitement en continu.
+
+### Sous-bloc A — Génération d'une base volumineuse
+
+**But :** reproduire une pharmacie multi-organismes avec beaucoup de factures et un pourcentage réaliste de rejets.
+
+**Entrées :**
+- `num_invoices` (ex: 10 000)
+- `rejection_ratio` (ex: 18%)
+- `seed` (reproductibilité)
+
+**Sorties :**
+- `factures[]` : base facturation simulée (montants, patients, dates, organisme)
+- `rejets[]` : événements de rejet enrichis (historique, pièces manquantes, signaux de boucle)
+
+**Comment ça fonctionne :**
+1. Création d'identifiants facture/patient réalistes.
+2. Répartition RO/AMC et organismes (CPAM, MGEN, ALMERYS, ...).
+3. Injection de motifs de rejet fréquents (`201`, `302`, `500`, ...).
+4. Ajout de facteurs de risque utiles au workflow (historique, attente organisme, etc.).
+
+### Sous-bloc B — Exécution workflow par lot glissant
+
+**But :** traiter un flux important sans attendre la fin complète du lot.
+
+**Mécanisme :**
+- Les rejets sont découpés en **batches** (`batch_size`).
+- Chaque rejet passe dans `RejetWorkflowEngine.process_rejet`.
+- Après chaque batch, un snapshot KPI est calculé.
+
+**KPI calculés à chaque snapshot :**
+- volumétrie traitée (`processed/total`)
+- nombre de dossiers "prêts à renvoyer"
+- nombre de dossiers bloqués (arbitrage)
+- dossiers en attente patient / organisme
+- top 3 organismes les plus contributeurs
+
+### Sous-bloc C — Dashboard de monitoring temps réel
+
+Le dashboard est rendu en console par `render_console_dashboard(snapshot)`.
+
+Exemple de lecture opérationnelle :
+- si "Bloqués à arbitrer" monte vite → escalade métier immédiate,
+- si "Attente organisme" est dominant → besoin de relance concentrée,
+- si "Prêts à renvoyer" est élevé → prioriser l'équipe de correction/renvoi.
+
+### Lancer le scénario complet
+
+```bash
+python -m engine.real_scenario
+```
+
+Fichiers produits :
+- `output/scenario_factures_massif.json`
+- `output/dashboard_snapshots.json`
+
+Vous pouvez aussi piloter les paramètres depuis Python :
+
+```python
+from engine.real_scenario import export_scenario_and_dashboard
+
+export_scenario_and_dashboard(
+    output_dir="output",
+    num_invoices=20000,
+    rejection_ratio=0.22,
+    batch_size=500,
+)
+```
+
+---
+
+## 13. Commandes complètes (application + dashboard GUI + tests)
+
+### Installation
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+### 1) Lancer le workflow standard (lot JSON exemple)
+```bash
+python -m engine.workflow_runner \
+  --input data/rejets_exemples.json \
+  --output output/workflow_decisions.json
+```
+
+### 2) Lancer la simulation massive en console (centaines/milliers de factures)
+```bash
+python -m engine.real_scenario
+```
+
+Fichiers générés:
+- `output/scenario_factures_massif.json`
+- `output/dashboard_snapshots.json`
+- `output/workflow_decisions_massif.json`
+
+### 3) Lancer le Dashboard GUI Streamlit temps réel
+```bash
+streamlit run app_streamlit.py
+```
+
+Puis ouvrir l'URL affichée par Streamlit (par défaut: `http://localhost:8501`).
+
+### 4) Lancer tous les tests
+```bash
+pytest -q
+```
+
+### 5) Lancer uniquement les tests du scénario massif
+```bash
+pytest -q tests/test_real_scenario.py
+```
+
+---
+
+## 14. Pipeline factures synthétiques en base + agent IA/LLM + JSON protocole
+
+Cette extension ajoute un **pipeline automatique complet** :
+1. génération de factures fictives mais cohérentes,
+2. stockage en base SQLite,
+3. extraction IA/LLM vers objets JSON au format du projet,
+4. passage dans le workflow de qualification existant.
+
+### Composants
+- `engine/synthetic_invoices.py` : génération et persistance SQLite des factures.
+- `engine/llm_agent.py` : agent d'extraction structuré vers le protocole `Rejet`.
+- `engine/synthetic_pipeline.py` : orchestration de bout en bout.
+
+### Commande complète (E2E)
+```bash
+python -m engine.synthetic_pipeline \
+  --db output/synthetic_invoices.db \
+  --count 1500 \
+  --seed 42 \
+  --extracted-output output/extracted_rejets_from_invoices.json \
+  --workflow-output output/workflow_decisions_from_invoices.json
+```
+
+### Fichiers produits
+- Base SQLite : `output/synthetic_invoices.db`
+- JSON extrait par l'agent : `output/extracted_rejets_from_invoices.json`
+- Décisions workflow : `output/workflow_decisions_from_invoices.json`
+
+### Lancer les tests de ce pipeline
+```bash
+pytest -q tests/test_synthetic_pipeline.py
+```
+
+### Astuce observabilité (showcase + diagramme blocs)
+
+Pour suivre toute l'exécution de bout en bout, la pipeline génère maintenant :
+- une **trace JSON horodatée** (`--trace-output`) avec les stages, statuts, durées et compteurs,
+- un **diagramme Mermaid** (`--diagram-output`) montrant la connexion entre chaque bloc.
+
+Commande exemple :
+```bash
+python -m engine.synthetic_pipeline \
+  --db output/synthetic_invoices.db \
+  --count 1000 \
+  --extracted-output output/extracted_rejets_from_invoices.json \
+  --workflow-output output/workflow_decisions_from_invoices.json \
+  --trace-output output/pipeline_trace.json \
+  --diagram-output output/pipeline_diagram.mmd
+```
+
+Le dashboard Streamlit affiche aussi le diagramme showcase et la dernière trace si le fichier `output/pipeline_trace.json` est présent.
