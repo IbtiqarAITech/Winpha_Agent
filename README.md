@@ -494,3 +494,38 @@ pytest -q
 ```bash
 pytest -q tests/test_real_scenario.py
 ```
+
+---
+
+## 14. Pipeline factures synthétiques en base + agent IA/LLM + JSON protocole
+
+Cette extension ajoute un **pipeline automatique complet** :
+1. génération de factures fictives mais cohérentes,
+2. stockage en base SQLite,
+3. extraction IA/LLM vers objets JSON au format du projet,
+4. passage dans le workflow de qualification existant.
+
+### Composants
+- `engine/synthetic_invoices.py` : génération et persistance SQLite des factures.
+- `engine/llm_agent.py` : agent d'extraction structuré vers le protocole `Rejet`.
+- `engine/synthetic_pipeline.py` : orchestration de bout en bout.
+
+### Commande complète (E2E)
+```bash
+python -m engine.synthetic_pipeline \
+  --db output/synthetic_invoices.db \
+  --count 1500 \
+  --seed 42 \
+  --extracted-output output/extracted_rejets_from_invoices.json \
+  --workflow-output output/workflow_decisions_from_invoices.json
+```
+
+### Fichiers produits
+- Base SQLite : `output/synthetic_invoices.db`
+- JSON extrait par l'agent : `output/extracted_rejets_from_invoices.json`
+- Décisions workflow : `output/workflow_decisions_from_invoices.json`
+
+### Lancer les tests de ce pipeline
+```bash
+pytest -q tests/test_synthetic_pipeline.py
+```
