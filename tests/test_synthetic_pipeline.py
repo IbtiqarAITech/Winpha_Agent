@@ -4,6 +4,7 @@ from pathlib import Path
 
 from engine.llm_agent import InvoiceExtractionAgent, extract_from_db_to_json
 from engine.synthetic_invoices import generate_synthetic_invoices, init_invoice_db, save_invoices_to_db
+from engine.pipeline_observability import build_pipeline_mermaid
 from engine.synthetic_pipeline import run_pipeline
 
 
@@ -72,6 +73,8 @@ def test_run_pipeline_end_to_end(tmp_path: Path):
     db_path = tmp_path / "invoices.db"
     extracted_path = tmp_path / "extracted.json"
     workflow_path = tmp_path / "workflow.json"
+    trace_path = tmp_path / "trace.json"
+    diagram_path = tmp_path / "diagram.mmd"
 
     run_pipeline(
         db_path=str(db_path),
@@ -79,12 +82,26 @@ def test_run_pipeline_end_to_end(tmp_path: Path):
         workflow_output=str(workflow_path),
         invoice_count=120,
         seed=5,
+        trace_output=str(trace_path),
+        diagram_output=str(diagram_path),
     )
 
     assert db_path.exists()
     assert extracted_path.exists()
     assert workflow_path.exists()
+    assert trace_path.exists()
+    assert diagram_path.exists()
 
     workflow = json.loads(workflow_path.read_text(encoding="utf-8"))
     assert len(workflow) > 0
     assert "resultat" in workflow[0]
+
+    trace_payload = json.loads(trace_path.read_text(encoding="utf-8"))
+    assert trace_payload["summary"]["total_stages"] >= 6
+
+
+def test_pipeline_mermaid_contains_all_blocks():
+    diagram = build_pipeline_mermaid()
+    assert "Génération factures synthétiques" in diagram
+    assert "Agent IA/LLM extraction JSON" in diagram
+    assert "Sorties: décisions + dashboard" in diagram

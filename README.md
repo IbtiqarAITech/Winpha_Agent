@@ -529,3 +529,22 @@ python -m engine.synthetic_pipeline \
 ```bash
 pytest -q tests/test_synthetic_pipeline.py
 ```
+
+### Astuce observabilité (showcase + diagramme blocs)
+
+Pour suivre toute l'exécution de bout en bout, la pipeline génère maintenant :
+- une **trace JSON horodatée** (`--trace-output`) avec les stages, statuts, durées et compteurs,
+- un **diagramme Mermaid** (`--diagram-output`) montrant la connexion entre chaque bloc.
+
+Commande exemple :
+```bash
+python -m engine.synthetic_pipeline \
+  --db output/synthetic_invoices.db \
+  --count 1000 \
+  --extracted-output output/extracted_rejets_from_invoices.json \
+  --workflow-output output/workflow_decisions_from_invoices.json \
+  --trace-output output/pipeline_trace.json \
+  --diagram-output output/pipeline_diagram.mmd
+```
+
+Le dashboard Streamlit affiche aussi le diagramme showcase et la dernière trace si le fichier `output/pipeline_trace.json` est présent.

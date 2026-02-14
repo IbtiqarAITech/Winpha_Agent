@@ -3,17 +3,31 @@
 from __future__ import annotations
 
 from datetime import datetime
+import json
+from pathlib import Path
 import time
 
 import pandas as pd
 import streamlit as st
 
+from engine.pipeline_observability import build_pipeline_mermaid
 from engine.real_scenario import generate_large_invoice_scenario, run_realtime_monitoring_detailed
 
 
 st.set_page_config(page_title="Dashboard Rejets RO/AMC", layout="wide")
 st.title("📊 Dashboard temps réel — Rejets Facturation (RO/AMC)")
 st.caption("Simulation réaliste (centaines à milliers de factures) + exécution workflow + KPI live")
+
+
+st.subheader("🔗 Showcase pipeline de bout en bout")
+st.markdown("Diagramme de connexion entre les blocs (génération -> DB -> extraction agent -> workflow).")
+st.code(build_pipeline_mermaid(), language="mermaid")
+
+trace_path = Path("output/pipeline_trace.json")
+if trace_path.exists():
+    trace_payload = json.loads(trace_path.read_text(encoding="utf-8"))
+    st.markdown("**Dernière trace d'exécution pipeline (si disponible)**")
+    st.dataframe(pd.DataFrame(trace_payload.get("events", [])), use_container_width=True)
 
 with st.sidebar:
     st.header("⚙️ Paramètres simulation")

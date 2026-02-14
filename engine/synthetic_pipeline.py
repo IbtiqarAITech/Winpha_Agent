@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from engine.llm_agent import extract_from_db_to_json
+from engine.pipeline_observability import PipelineTracer, export_pipeline_diagram
 from engine.synthetic_invoices import generate_synthetic_invoices, init_invoice_db, save_invoices_to_db
 from engine.workflow_runner import run_workflow_batch
 
@@ -16,16 +17,38 @@ def run_pipeline(
     workflow_output: str,
     invoice_count: int = 1000,
     seed: int = 42,
+    trace_output: str = "output/pipeline_trace.json",
+    diagram_output: str = "output/pipeline_diagram.mmd",
 ) -> None:
+    tracer = PipelineTracer()
+
+    tracer.start("init_sqlite")
     init_invoice_db(db_path)
+    tracer.end("init_sqlite", details={"db_path": db_path})
+
+    tracer.start("generate_invoices")
     invoices = generate_synthetic_invoices(count=invoice_count, seed=seed)
-    save_invoices_to_db(db_path, invoices)
+    tracer.end("generate_invoices", details={"invoice_count": len(invoices), "seed": seed})
+
+    tracer.start("persist_invoices")
+    inserted = save_invoices_to_db(db_path, invoices)
+    tracer.end("persist_invoices", details={"inserted": inserted})
 
     Path(extracted_output).parent.mkdir(parents=True, exist_ok=True)
     Path(workflow_output).parent.mkdir(parents=True, exist_ok=True)
 
-    extract_from_db_to_json(db_path, extracted_output)
-    run_workflow_batch(extracted_output, workflow_output)
+    tracer.start("extract_json")
+    extracted = extract_from_db_to_json(db_path, extracted_output)
+    tracer.end("extract_json", details={"records": len(extracted), "output": extracted_output})
+
+    tracer.start("workflow_process")
+    decisions = run_workflow_batch(extracted_output, workflow_output)
+    tracer.end("workflow_process", details={"decisions": len(decisions), "output": workflow_output})
+
+    tracer.start("export_observability")
+    tracer.end("export_observability", details={"trace": trace_output, "diagram": diagram_output})
+    tracer.export_json(trace_output)
+    export_pipeline_diagram(diagram_output)
 
 
 def main() -> None:
@@ -43,6 +66,8 @@ def main() -> None:
         default="output/workflow_decisions_from_invoices.json",
         help="Décisions workflow sur les objets extraits",
     )
+    parser.add_argument("--trace-output", default="output/pipeline_trace.json", help="Trace d'exécution JSON")
+    parser.add_argument("--diagram-output", default="output/pipeline_diagram.mmd", help="Diagramme Mermaid")
     args = parser.parse_args()
 
     run_pipeline(
@@ -51,11 +76,15 @@ def main() -> None:
         workflow_output=args.workflow_output,
         invoice_count=args.count,
         seed=args.seed,
+        trace_output=args.trace_output,
+        diagram_output=args.diagram_output,
     )
 
     print(f"✅ Base SQLite créée: {args.db}")
     print(f"✅ JSON extrait: {args.extracted_output}")
     print(f"✅ Décisions workflow: {args.workflow_output}")
+    print(f"✅ Trace pipeline: {args.trace_output}")
+    print(f"✅ Diagramme pipeline: {args.diagram_output}")
 
 
 if __name__ == "__main__":

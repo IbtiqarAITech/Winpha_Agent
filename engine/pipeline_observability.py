@@ -1,0 +1,78 @@
+"""Observabilité de la pipeline E2E: traces d'exécution et diagramme de connexion blocs."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+import json
+import time
+from pathlib import Path
+from typing import Dict, List, Optional
+
+
+@dataclass
+class PipelineEvent:
+    stage: str
+    status: str
+    started_at: str
+    ended_at: str
+    duration_ms: int
+    details: Dict[str, object] = field(default_factory=dict)
+
+
+class PipelineTracer:
+    """Enregistre les étapes, durées et états de la pipeline de bout en bout."""
+
+    def __init__(self) -> None:
+        self.events: List[PipelineEvent] = []
+        self._active: Dict[str, float] = {}
+
+    def start(self, stage: str) -> None:
+        self._active[stage] = time.perf_counter()
+
+    def end(self, stage: str, status: str = "ok", details: Optional[Dict[str, object]] = None) -> None:
+        start = self._active.pop(stage, None)
+        now = datetime.utcnow().isoformat(timespec="seconds")
+        duration = 0
+        if start is not None:
+            duration = int((time.perf_counter() - start) * 1000)
+
+        self.events.append(
+            PipelineEvent(
+                stage=stage,
+                status=status,
+                started_at=now,
+                ended_at=now,
+                duration_ms=duration,
+                details=details or {},
+            )
+        )
+
+    def to_payload(self) -> Dict[str, object]:
+        return {
+            "generated_at": datetime.utcnow().isoformat(timespec="seconds"),
+            "events": [asdict(e) for e in self.events],
+            "summary": {
+                "total_stages": len(self.events),
+                "total_duration_ms": sum(e.duration_ms for e in self.events),
+                "failed_stages": [e.stage for e in self.events if e.status != "ok"],
+            },
+        }
+
+    def export_json(self, path: str) -> None:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(self.to_payload(), f, indent=2, ensure_ascii=False)
+
+
+def build_pipeline_mermaid() -> str:
+    """Diagramme showcase de connexion entre blocs (format Mermaid)."""
+    return """flowchart LR
+    A[1. Génération factures synthétiques]\n    B[2. Stockage SQLite]\n    C[3. Lecture texte facture]\n    D[4. Agent IA/LLM extraction JSON]\n    E[5. Workflow moteur de rejet]\n    F[6. Sorties: décisions + dashboard]\n
+    A --> B --> C --> D --> E --> F
+"""
+
+
+def export_pipeline_diagram(path: str) -> None:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(build_pipeline_mermaid(), encoding="utf-8")
