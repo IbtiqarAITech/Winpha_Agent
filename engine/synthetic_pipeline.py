@@ -48,7 +48,7 @@ def run_pipeline(
     tracer.start("export_observability")
     tracer.end("export_observability", details={"trace": trace_output, "diagram": diagram_output})
     tracer.export_json(trace_output)
-    export_pipeline_diagram(diagram_output)
+    export_pipeline_diagram(diagram_output, detailed=True)
 
 
 def main() -> None:

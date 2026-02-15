@@ -10,7 +10,7 @@ import time
 import pandas as pd
 import streamlit as st
 
-from engine.pipeline_observability import build_pipeline_mermaid
+from engine.pipeline_observability import build_pipeline_execution_flowchart, build_pipeline_mermaid
 from engine.real_scenario import generate_large_invoice_scenario, run_realtime_monitoring_detailed
 
 
@@ -20,8 +20,14 @@ st.caption("Simulation réaliste (centaines à milliers de factures) + exécutio
 
 
 st.subheader("🔗 Showcase pipeline de bout en bout")
-st.markdown("Diagramme de connexion entre les blocs (génération -> DB -> extraction agent -> workflow).")
-st.code(build_pipeline_mermaid(), language="mermaid")
+st.markdown("Diagrammes de connexion entre les blocs, incluant entrées/sorties pour chaque étape.")
+col_compact, col_detail = st.columns(2)
+with col_compact:
+    st.markdown("**Vue compacte**")
+    st.code(build_pipeline_mermaid(), language="mermaid")
+with col_detail:
+    st.markdown("**Vue détaillée (entrées/sorties)**")
+    st.code(build_pipeline_execution_flowchart(), language="mermaid")
 
 trace_path = Path("output/pipeline_trace.json")
 if trace_path.exists():

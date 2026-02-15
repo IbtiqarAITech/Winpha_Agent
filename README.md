@@ -548,3 +548,12 @@ python -m engine.synthetic_pipeline \
 ```
 
 Le dashboard Streamlit affiche aussi le diagramme showcase et la dernière trace si le fichier `output/pipeline_trace.json` est présent.
+
+### Flowchart détaillé (exécution complète + entrées/sorties)
+
+Le fichier `--diagram-output` contient désormais un **flowchart détaillé** de toute l'application, avec:
+- le code appelé à chaque bloc (`synthetic_invoices.py`, `llm_agent.py`, `workflow_runner.py`, `pipeline_observability.py`, `app_streamlit.py`),
+- les **entrées** (arguments CLI) et les **sorties** (DB/JSON/dashboard),
+- la connexion de bout en bout entre génération, extraction, workflow et visualisation.
+
+Astuce: ouvrez `output/pipeline_diagram.mmd` dans un viewer Mermaid pour un rendu showcase en présentation.

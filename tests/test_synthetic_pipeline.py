@@ -4,7 +4,7 @@ from pathlib import Path
 
 from engine.llm_agent import InvoiceExtractionAgent, extract_from_db_to_json
 from engine.synthetic_invoices import generate_synthetic_invoices, init_invoice_db, save_invoices_to_db
-from engine.pipeline_observability import build_pipeline_mermaid
+from engine.pipeline_observability import build_pipeline_execution_flowchart, build_pipeline_mermaid
 from engine.synthetic_pipeline import run_pipeline
 
 
@@ -105,3 +105,10 @@ def test_pipeline_mermaid_contains_all_blocks():
     assert "Génération factures synthétiques" in diagram
     assert "Agent IA/LLM extraction JSON" in diagram
     assert "Sorties: décisions + dashboard" in diagram
+
+
+def test_pipeline_detailed_flowchart_contains_inputs_outputs_and_modules():
+    diagram = build_pipeline_execution_flowchart()
+    assert "Entrée: --count, --seed" in diagram
+    assert "workflow_decisions_from_invoices.json" in diagram
+    assert "app_streamlit.py" in diagram

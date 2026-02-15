@@ -1,4 +1,4 @@
-"""Observabilité de la pipeline E2E: traces d'exécution et diagramme de connexion blocs."""
+"""Observabilité de la pipeline E2E: traces d'exécution et diagrammes de connexion blocs."""
 
 from __future__ import annotations
 
@@ -66,13 +66,47 @@ class PipelineTracer:
 
 
 def build_pipeline_mermaid() -> str:
-    """Diagramme showcase de connexion entre blocs (format Mermaid)."""
+    """Diagramme compact de connexion entre blocs (format Mermaid)."""
     return """flowchart LR
     A[1. Génération factures synthétiques]\n    B[2. Stockage SQLite]\n    C[3. Lecture texte facture]\n    D[4. Agent IA/LLM extraction JSON]\n    E[5. Workflow moteur de rejet]\n    F[6. Sorties: décisions + dashboard]\n
     A --> B --> C --> D --> E --> F
 """
 
 
-def export_pipeline_diagram(path: str) -> None:
+def build_pipeline_execution_flowchart() -> str:
+    """Flowchart détaillé E2E avec entrées/sorties de chaque bloc."""
+    return """flowchart TD
+    U[Utilisateur / CLI / Streamlit]\n
+    subgraph S1 [Bloc 1 — Génération de données]\n      I1[(Entrée: --count, --seed)] --> C1[engine/synthetic_invoices.py\\n generate_synthetic_invoices]\n      C1 --> O1[(Sortie: List[SyntheticInvoice])]
+    end
+
+    subgraph S2 [Bloc 2 — Base de données]\n      O1 --> C2[engine/synthetic_invoices.py\\n init_invoice_db + save_invoices_to_db]\n      C2 --> O2[(SQLite: synthetic_invoices.db)]
+    end
+
+    subgraph S3 [Bloc 3 — Extraction IA/LLM]\n      O2 --> C3[engine/llm_agent.py\\n extract_from_db_to_json]\n      C3 --> O3[(JSON: extracted_rejets_from_invoices.json)]
+    end
+
+    subgraph S4 [Bloc 4 — Workflow métier]\n      O3 --> C4[engine/workflow_runner.py\\n run_workflow_batch]\n      C4 --> O4[(JSON: workflow_decisions_from_invoices.json)]
+    end
+
+    subgraph S5 [Bloc 5 — Observabilité]\n      C1 --> T1[engine/pipeline_observability.py\\n PipelineTracer.start/end]\n      C2 --> T1
+      C3 --> T1
+      C4 --> T1
+      T1 --> O5[(JSON: pipeline_trace.json)]
+      T1 --> O6[(Mermaid: pipeline_diagram.mmd)]
+    end
+
+    subgraph S6 [Bloc 6 — Visualisation]\n      O4 --> V1[app_streamlit.py\\n KPI + Table + Charts]\n      O5 --> V1
+      O6 --> V1
+      V1 --> O7[(Dashboard temps réel / showcase)]
+    end
+
+    U --> I1
+    U --> V1
+"""
+
+
+def export_pipeline_diagram(path: str, detailed: bool = False) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(build_pipeline_mermaid(), encoding="utf-8")
+    content = build_pipeline_execution_flowchart() if detailed else build_pipeline_mermaid()
+    Path(path).write_text(content, encoding="utf-8")
