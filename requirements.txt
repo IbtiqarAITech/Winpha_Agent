@@ -1,3 +1,5 @@
 pytest
 pydantic
 python-dotenv
+streamlit
+pandas
