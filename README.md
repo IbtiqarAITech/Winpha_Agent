@@ -566,3 +566,65 @@ Un DFD Mermaid est disponible pour expliquer le comportement de l'application co
 - **Data stores** : SQLite + JSON d'extraction + JSON décisions + trace + diagramme.
 
 Le DFD est visible dans `app_streamlit.py` (section showcase) et peut être exporté via les utilitaires de `engine/pipeline_observability.py`.
+
+---
+
+## 15. Architecture cible pour flux PDF entrant (agent IA spécialisé, sans perte)
+
+### Objectif
+Intégrer des **factures PDF réelles** en garantissant :
+- extraction intelligente (agent IA spécialisé),
+- traçabilité complète,
+- **zéro perte d'information** (conservation binaire + hash + provenance des champs).
+
+### Architecture proposée (rétablie)
+
+**Bloc A — Intake & Archivage PDF (sans perte)**
+- Entrée : PDFs déposés par opérateur ou batch scheduler.
+- Action : copie binaire immuable des PDFs + calcul SHA256.
+- Sortie : `archive/` + métadonnées (`sha256`, taille, nom source).
+
+**Bloc B — Agent IA/OCR d'extraction**
+- Entrée : bytes PDF archivés + texte OCR/PDF.
+- Action : extraction des champs (facture, patient, organisme, montant, dates, flux).
+- Sortie : structure enrichie avec **confiance** + **anchors** (page, positions, snippet).
+
+**Bloc C — Validation & normalisation protocole projet**
+- Entrée : champs extraits.
+- Action : mapping strict vers le JSON normalisé utilisé par le workflow actuel.
+- Sortie : objets `rejet_payload` exploitables directement par `workflow_runner`.
+
+**Bloc D — Classification et workflow métier**
+- Entrée : objets normalisés.
+- Action : qualification/priorisation/décision via moteur existant.
+- Sortie : décisions, alertes, actions recommandées.
+
+**Bloc E — Monitoring / Audit / DFD**
+- Entrée : événements des blocs A→D.
+- Action : traces d'exécution + diagrammes de flux.
+- Sortie : `pipeline_trace.json`, `pipeline_diagram.mmd` et DFD de référence.
+
+### Module ajouté
+- `engine/pdf_pipeline.py`
+  - `SpecializedPdfExtractionAgent` : agent spécialisé PDF (extensible OCR/LLM),
+  - `process_pdf_batch(...)` : ingestion + extraction + classification + payload protocole,
+  - `build_pdf_architecture_dfd()` : DFD Mermaid dédié au flux PDF.
+
+### Commande type (flux PDF)
+```bash
+python - <<'PY'
+from engine.pdf_pipeline import process_pdf_batch
+
+process_pdf_batch(
+    pdf_paths=["input/invoice1.pdf", "input/invoice2.pdf"],
+    archive_dir="output/pdf_archive",
+    extracted_output_json="output/pdf_extracted_payloads.json",
+)
+PY
+```
+
+### Garantie "sans perte" implémentée
+- conservation des bytes source,
+- hash SHA256 pour intégrité,
+- archive immuable horodatable,
+- provenance par champ (anchors) dans l'output JSON.
