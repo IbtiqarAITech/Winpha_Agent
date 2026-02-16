@@ -4,7 +4,11 @@ from pathlib import Path
 
 from engine.llm_agent import InvoiceExtractionAgent, extract_from_db_to_json
 from engine.synthetic_invoices import generate_synthetic_invoices, init_invoice_db, save_invoices_to_db
-from engine.pipeline_observability import build_pipeline_execution_flowchart, build_pipeline_mermaid
+from engine.pipeline_observability import (
+    build_pipeline_dfd_mermaid,
+    build_pipeline_execution_flowchart,
+    build_pipeline_mermaid,
+)
 from engine.synthetic_pipeline import run_pipeline
 
 
@@ -112,3 +116,10 @@ def test_pipeline_detailed_flowchart_contains_inputs_outputs_and_modules():
     assert "Entrée: --count, --seed" in diagram
     assert "workflow_decisions_from_invoices.json" in diagram
     assert "app_streamlit.py" in diagram
+
+
+def test_pipeline_dfd_contains_entities_processes_and_datastores():
+    dfd = build_pipeline_dfd_mermaid()
+    assert "External Entity: User / Operator" in dfd
+    assert "P4 Rejection Workflow Processing" in dfd
+    assert "D3 workflow_decisions_from_invoices.json" in dfd

@@ -106,6 +106,50 @@ def build_pipeline_execution_flowchart() -> str:
 """
 
 
+
+def build_pipeline_dfd_mermaid() -> str:
+    """Data Flow Diagram (DFD) logique de l'application complète."""
+    return """flowchart LR
+    E1[External Entity: User / Operator]
+    E2[External Entity: CLI / Scheduler]
+
+    P1((P1 Generate Synthetic Invoices))
+    P2((P2 Persist Invoices in SQLite))
+    P3((P3 LLM/Agent Extraction to Project JSON))
+    P4((P4 Rejection Workflow Processing))
+    P5((P5 Observability & Tracing))
+    P6((P6 Dashboard Visualization))
+
+    D1[(D1 SQLite synthetic_invoices.db)]
+    D2[(D2 extracted_rejets_from_invoices.json)]
+    D3[(D3 workflow_decisions_from_invoices.json)]
+    D4[(D4 pipeline_trace.json)]
+    D5[(D5 pipeline_diagram.mmd)]
+
+    E1 -->|run/showcase params| P1
+    E2 -->|CLI args: --count --seed --db| P1
+    P1 -->|synthetic invoices list| P2
+    P2 -->|insert/upsert rows| D1
+
+    D1 -->|raw invoice text rows| P3
+    P3 -->|structured protocol JSON| D2
+
+    D2 -->|rejet objects| P4
+    P4 -->|decisions JSON| D3
+
+    P1 -->|timings + status| P5
+    P2 -->|timings + status| P5
+    P3 -->|timings + status| P5
+    P4 -->|timings + status| P5
+    P5 -->|execution trace| D4
+    P5 -->|flowchart artifact| D5
+
+    D3 -->|KPIs + rows| P6
+    D4 -->|events timeline| P6
+    D5 -->|diagram content| P6
+    P6 -->|interactive charts/tables| E1
+"""
+
 def export_pipeline_diagram(path: str, detailed: bool = False) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     content = build_pipeline_execution_flowchart() if detailed else build_pipeline_mermaid()

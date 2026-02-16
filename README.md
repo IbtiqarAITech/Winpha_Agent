@@ -557,3 +557,12 @@ Le fichier `--diagram-output` contient désormais un **flowchart détaillé** de
 - la connexion de bout en bout entre génération, extraction, workflow et visualisation.
 
 Astuce: ouvrez `output/pipeline_diagram.mmd` dans un viewer Mermaid pour un rendu showcase en présentation.
+
+### Data Flow Diagram (DFD) — comportement d'exécution
+
+Un DFD Mermaid est disponible pour expliquer le comportement de l'application complète:
+- **Entités externes** : utilisateur / CLI,
+- **Processus** : génération, persistance DB, extraction agent, workflow, observabilité, visualisation,
+- **Data stores** : SQLite + JSON d'extraction + JSON décisions + trace + diagramme.
+
+Le DFD est visible dans `app_streamlit.py` (section showcase) et peut être exporté via les utilitaires de `engine/pipeline_observability.py`.
