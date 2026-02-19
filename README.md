@@ -628,3 +628,25 @@ PY
 - hash SHA256 pour intégrité,
 - archive immuable horodatable,
 - provenance par champ (anchors) dans l'output JSON.
+
+### Suivi sessionnel des modèles (style autolog MLflow)
+
+Pour suivre les performances des modèles d'extraction à chaque session (latence, confiance, fallback, risque d'hallucination),
+la pipeline exporte automatiquement une trace dédiée :
+- `output/model_session_trace.json`
+
+Commande :
+```bash
+python -m engine.synthetic_pipeline \
+  --db output/synthetic_invoices.db \
+  --count 1000 \
+  --extracted-output output/extracted_rejets_from_invoices.json \
+  --workflow-output output/workflow_decisions_from_invoices.json \
+  --trace-output output/pipeline_trace.json \
+  --diagram-output output/pipeline_diagram.mmd \
+  --model-trace-output output/model_session_trace.json
+```
+
+Le dashboard Streamlit affiche ensuite :
+- le résumé de session modèle,
+- la table détaillée des événements (stage, latence, confiance, fallback, hallucination_risk).

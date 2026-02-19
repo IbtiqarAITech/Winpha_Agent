@@ -5,8 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 import json
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
+from engine.model_monitoring import ModelSessionTracker
 from engine.synthetic_invoices import read_invoice_texts_from_db
 
 
@@ -24,8 +25,11 @@ class InvoiceExtractionAgent:
         match = re.search(rf"^{re.escape(key)}=(.*)$", text, flags=re.MULTILINE)
         return match.group(1).strip() if match else default
 
-    def extract_structured_rejet(self, invoice_text: str) -> Dict[str, Any]:
+    def extract_structured_rejet(self, invoice_text: str, tracker: Optional[ModelSessionTracker] = None) -> Dict[str, Any]:
         """Transforme le texte facture en objet JSON normalisé pour le workflow rejet."""
+        if tracker:
+            tracker.start("llm_extract_invoice")
+
         invoice_id = self._capture(invoice_text, "FACTURE", "F_UNKNOWN")
         patient_id = self._capture(invoice_text, "PATIENT", "P_UNKNOWN")
         organisme = self._capture(invoice_text, "ORGANISME", "INCONNU")
@@ -47,6 +51,18 @@ class InvoiceExtractionAgent:
             code_rejet, libelle = "411", "Prescription hors délai / contrôle renforcé"
         else:
             code_rejet, libelle = "201", "Droits non ouverts"
+
+        fallback_used = invoice_id == "F_UNKNOWN" or patient_id == "P_UNKNOWN"
+        hallucination_risk = 0.7 if fallback_used else 0.1
+
+        if tracker:
+            tracker.log(
+                stage="llm_extract_invoice",
+                confidence=0.4 if fallback_used else 0.96,
+                fallback_used=fallback_used,
+                hallucination_risk=hallucination_risk,
+                metadata={"organisme": organisme, "flux_type": flux_type},
+            )
 
         suffix = invoice_id.replace("F", "") if invoice_id.startswith("F") else invoice_id
         return {
@@ -74,11 +90,16 @@ class InvoiceExtractionAgent:
         }
 
 
-def extract_from_db_to_json(db_path: str, output_json_path: str, limit: int | None = None) -> List[Dict[str, Any]]:
+def extract_from_db_to_json(
+    db_path: str,
+    output_json_path: str,
+    limit: int | None = None,
+    tracker: Optional[ModelSessionTracker] = None,
+) -> List[Dict[str, Any]]:
     """Lit les factures en base SQLite puis exporte les objets structurés JSON."""
     agent = InvoiceExtractionAgent()
     rows = read_invoice_texts_from_db(db_path, limit=limit)
-    rejets = [agent.extract_structured_rejet(row["raw_invoice_text"]) for row in rows]
+    rejets = [agent.extract_structured_rejet(row["raw_invoice_text"], tracker=tracker) for row in rows]
 
     with open(output_json_path, "w", encoding="utf-8") as f:
         json.dump(rejets, f, indent=2, ensure_ascii=False)

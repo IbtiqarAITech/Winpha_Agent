@@ -42,6 +42,13 @@ if trace_path.exists():
     st.markdown("**Dernière trace d'exécution pipeline (si disponible)**")
     st.dataframe(pd.DataFrame(trace_payload.get("events", [])), use_container_width=True)
 
+model_trace_path = Path("output/model_session_trace.json")
+if model_trace_path.exists():
+    model_trace_payload = json.loads(model_trace_path.read_text(encoding="utf-8"))
+    st.markdown("**Suivi session modèle (autolog-like)**")
+    st.json(model_trace_payload.get("summary", {}))
+    st.dataframe(pd.DataFrame(model_trace_payload.get("events", [])), use_container_width=True)
+
 with st.sidebar:
     st.header("⚙️ Paramètres simulation")
     num_invoices = st.slider("Nombre de factures", min_value=200, max_value=50000, value=2000, step=100)

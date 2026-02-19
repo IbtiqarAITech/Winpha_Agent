@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from engine.model_monitoring import ModelSessionTracker
 from engine.pdf_pipeline import build_pdf_architecture_dfd, process_pdf_batch
 
 
@@ -43,3 +44,15 @@ def test_process_pdf_batch_archives_and_extracts_without_data_loss(tmp_path: Pat
     assert exported[0]["size_bytes"] == len(pdf_text.encode("latin-1"))
     assert exported[0]["extracted"]["attributes"]["invoice_id"]["value"] == "F0000999"
     assert len(exported[0]["extracted"]["attributes"]["invoice_id"]["anchors"]) == 1
+
+
+def test_process_pdf_batch_logs_model_session_events(tmp_path: Path):
+    pdf_path = tmp_path / "invoice_002.pdf"
+    pdf_path.write_bytes(("%PDF-1.4\nFACTURE=F0000111\nPATIENT=P0000222\nORGANISME=MGEN\nTYPE_FLUX=AMC\nMONTANT_TTC=15\nDATE_FACTURATION=2026-02-10\nDATE_SOINS=2026-02-09\n").encode("latin-1"))
+
+    tracker = ModelSessionTracker(session_id="sess_pdf", model_name="pdf-agent")
+    processed = process_pdf_batch([str(pdf_path)], str(tmp_path / "archive"), session_tracker=tracker)
+
+    assert len(processed) == 1
+    assert tracker.summary()["events"] == 1
+    assert tracker.events[0].stage == "pdf_extract"

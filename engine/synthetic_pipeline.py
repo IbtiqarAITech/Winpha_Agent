@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from engine.llm_agent import extract_from_db_to_json
+from engine.model_monitoring import ModelSessionTracker
 from engine.pipeline_observability import PipelineTracer, export_pipeline_diagram
 from engine.synthetic_invoices import generate_synthetic_invoices, init_invoice_db, save_invoices_to_db
 from engine.workflow_runner import run_workflow_batch
@@ -19,8 +20,10 @@ def run_pipeline(
     seed: int = 42,
     trace_output: str = "output/pipeline_trace.json",
     diagram_output: str = "output/pipeline_diagram.mmd",
+    model_trace_output: str = "output/model_session_trace.json",
 ) -> None:
     tracer = PipelineTracer()
+    model_tracker = ModelSessionTracker(model_name="invoice-extraction-agent")
 
     tracer.start("init_sqlite")
     init_invoice_db(db_path)
@@ -38,7 +41,7 @@ def run_pipeline(
     Path(workflow_output).parent.mkdir(parents=True, exist_ok=True)
 
     tracer.start("extract_json")
-    extracted = extract_from_db_to_json(db_path, extracted_output)
+    extracted = extract_from_db_to_json(db_path, extracted_output, tracker=model_tracker)
     tracer.end("extract_json", details={"records": len(extracted), "output": extracted_output})
 
     tracer.start("workflow_process")
@@ -49,6 +52,7 @@ def run_pipeline(
     tracer.end("export_observability", details={"trace": trace_output, "diagram": diagram_output})
     tracer.export_json(trace_output)
     export_pipeline_diagram(diagram_output, detailed=True)
+    model_tracker.export_json(model_trace_output)
 
 
 def main() -> None:
@@ -68,6 +72,7 @@ def main() -> None:
     )
     parser.add_argument("--trace-output", default="output/pipeline_trace.json", help="Trace d'exécution JSON")
     parser.add_argument("--diagram-output", default="output/pipeline_diagram.mmd", help="Diagramme Mermaid")
+    parser.add_argument("--model-trace-output", default="output/model_session_trace.json", help="Trace session modèle")
     args = parser.parse_args()
 
     run_pipeline(
@@ -78,6 +83,7 @@ def main() -> None:
         seed=args.seed,
         trace_output=args.trace_output,
         diagram_output=args.diagram_output,
+        model_trace_output=args.model_trace_output,
     )
 
     print(f"✅ Base SQLite créée: {args.db}")
@@ -85,6 +91,7 @@ def main() -> None:
     print(f"✅ Décisions workflow: {args.workflow_output}")
     print(f"✅ Trace pipeline: {args.trace_output}")
     print(f"✅ Diagramme pipeline: {args.diagram_output}")
+    print(f"✅ Trace session modèle: {args.model_trace_output}")
 
 
 if __name__ == "__main__":

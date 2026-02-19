@@ -11,6 +11,8 @@ import re
 import shutil
 from typing import Any, Dict, Iterable, List, Optional
 
+from engine.model_monitoring import ModelSessionTracker
+
 
 @dataclass
 class SourceAnchor:
@@ -241,6 +243,7 @@ def process_pdf_batch(
     pdf_paths: Iterable[str],
     archive_dir: str,
     extracted_output_json: Optional[str] = None,
+    session_tracker: Optional[ModelSessionTracker] = None,
 ) -> List[ProcessedPdfArtifact]:
     """Pipeline PDF complet : ingestion, extraction agent, classification, protocole JSON."""
     agent = SpecializedPdfExtractionAgent()
@@ -252,7 +255,25 @@ def process_pdf_batch(
         archived = _archive_pdf(pdf_path, archive_dir, sha256)
         text = _pdf_bytes_to_text(pdf_bytes)
 
+        if session_tracker:
+            session_tracker.start("pdf_extract")
+
         extracted = agent.extract(pdf_bytes, text, source_id=Path(pdf_path).name)
+
+        attr_confidences = [a.confidence for a in extracted.attributes.values()]
+        avg_conf = sum(attr_confidences) / max(1, len(attr_confidences))
+        fallback_like = any(a.confidence < 0.6 for a in extracted.attributes.values())
+        hallucination_risk = max(0.0, min(1.0, 1 - avg_conf))
+
+        if session_tracker:
+            session_tracker.log(
+                stage="pdf_extract",
+                confidence=avg_conf,
+                fallback_used=fallback_like,
+                hallucination_risk=hallucination_risk,
+                metadata={"pdf": Path(pdf_path).name, "sha256": sha256[:12]},
+            )
+
         classification = _classify_extraction(extracted)
         payload = _to_rejet_protocol_payload(extracted, classification)
 

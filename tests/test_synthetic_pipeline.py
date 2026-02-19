@@ -79,6 +79,7 @@ def test_run_pipeline_end_to_end(tmp_path: Path):
     workflow_path = tmp_path / "workflow.json"
     trace_path = tmp_path / "trace.json"
     diagram_path = tmp_path / "diagram.mmd"
+    model_trace_path = tmp_path / "model_trace.json"
 
     run_pipeline(
         db_path=str(db_path),
@@ -88,6 +89,7 @@ def test_run_pipeline_end_to_end(tmp_path: Path):
         seed=5,
         trace_output=str(trace_path),
         diagram_output=str(diagram_path),
+        model_trace_output=str(model_trace_path),
     )
 
     assert db_path.exists()
@@ -95,6 +97,7 @@ def test_run_pipeline_end_to_end(tmp_path: Path):
     assert workflow_path.exists()
     assert trace_path.exists()
     assert diagram_path.exists()
+    assert model_trace_path.exists()
 
     workflow = json.loads(workflow_path.read_text(encoding="utf-8"))
     assert len(workflow) > 0
