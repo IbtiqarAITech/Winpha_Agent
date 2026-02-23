@@ -650,3 +650,98 @@ python -m engine.synthetic_pipeline \
 Le dashboard Streamlit affiche ensuite :
 - le résumé de session modèle,
 - la table détaillée des événements (stage, latence, confiance, fallback, hallucination_risk).
+
+---
+
+## 16. AgentOps KPI Tracking + SQL + Dashboard complet
+
+Cette section introduit une couche complète de monitoring AgentOps pour suivre performances, sécurité, coûts, mentoring et valeur business.
+
+### 16.1 Schéma SQL intégré
+
+Le schéma SQL est versionné dans :
+- `engine/agentops_schema.sql`
+
+Tables créées :
+- `agent_sessions`
+- `agent_events`
+- `tool_calls`
+- `safety_incidents`
+- `mentoring_goals`
+- `user_feedback`
+
+### 16.2 Couche logging / repository
+
+Modules :
+- `engine/agentops_db.py` : init DB + connexions SQLite.
+- `engine/agentops_logger.py` : logging applicatif des sessions, événements, tools, safety, goals, feedback.
+
+Fonction utile pour démo dashboard :
+```python
+from engine.agentops_logger import seed_agentops_demo_data
+seed_agentops_demo_data("output/agentops.db", sessions=50)
+```
+
+### 16.3 Moteur KPI
+
+Module :
+- `engine/agentops_kpis.py`
+
+KPIs calculés :
+- Agent Performance & Autonomy,
+- User Mentoring & Outcomes,
+- Reliability & Safety,
+- Cost & Efficiency,
+- Business Value,
+- AgentOps / MLOps (traces, versions modèle, prompt drift, retrieval quality).
+
+Inclut les fenêtres temporelles L7/L30 et séries historiques.
+
+### 16.4 API analytics
+
+Module :
+- `engine/agentops_api.py`
+
+Endpoints :
+- `GET /health`
+- `GET /kpis/realtime?days=7`
+- `GET /kpis/history?days=30`
+- `GET /traces/session/<session_id>`
+
+Lancer l'API :
+```bash
+python -m engine.agentops_api
+```
+
+### 16.5 Intégration pipeline existante
+
+`engine/synthetic_pipeline.py` exporte désormais :
+- `pipeline_trace.json`
+- `pipeline_diagram.mmd`
+- `model_session_trace.json`
+- `agentops.db`
+
+Commande complète :
+```bash
+python -m engine.synthetic_pipeline \
+  --db output/synthetic_invoices.db \
+  --count 1000 \
+  --extracted-output output/extracted_rejets_from_invoices.json \
+  --workflow-output output/workflow_decisions_from_invoices.json \
+  --trace-output output/pipeline_trace.json \
+  --diagram-output output/pipeline_diagram.mmd \
+  --model-trace-output output/model_session_trace.json \
+  --agentops-db output/agentops.db
+```
+
+### 16.6 Dashboard Streamlit
+
+`app_streamlit.py` expose maintenant des onglets :
+- Agent Performance Dashboard
+- Mentoring Outcomes Dashboard
+- Cost & Efficiency Dashboard
+- Safety & Drift Dashboard
+- Business & ROI Dashboard
+- Trace Viewer (timeline + tool-call waterfall)
+
+avec filtres de fenêtre (L7/L30) et visualisations séries/funnel.

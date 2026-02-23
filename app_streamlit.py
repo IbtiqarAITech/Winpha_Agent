@@ -10,6 +10,8 @@ import time
 import pandas as pd
 import streamlit as st
 
+from engine.agentops_db import get_connection, init_agentops_db
+from engine.agentops_kpis import AgentOpsKPIEngine
 from engine.pipeline_observability import (
     build_pipeline_dfd_mermaid,
     build_pipeline_execution_flowchart,
@@ -48,6 +50,96 @@ if model_trace_path.exists():
     st.markdown("**Suivi session modèle (autolog-like)**")
     st.json(model_trace_payload.get("summary", {}))
     st.dataframe(pd.DataFrame(model_trace_payload.get("events", [])), use_container_width=True)
+
+
+
+st.header("🧠 AgentOps KPI Dashboards")
+agentops_db_path = "output/agentops.db"
+init_agentops_db(agentops_db_path)
+kpi_engine = AgentOpsKPIEngine(agentops_db_path)
+
+col_filters_a, col_filters_b = st.columns(2)
+with col_filters_a:
+    kpi_days = st.selectbox("Fenêtre KPI", [7, 30], index=0)
+with col_filters_b:
+    auto_refresh = st.checkbox("Auto-refresh (30s)", value=False)
+
+kpis = kpi_engine.compute_realtime_kpis(days=int(kpi_days))
+history = pd.DataFrame(kpi_engine.compute_historical_series(days=max(30, int(kpi_days))))
+
+tab_perf, tab_mentoring, tab_cost, tab_safety, tab_business, tab_trace = st.tabs([
+    "Agent Performance",
+    "Mentoring Outcomes",
+    "Cost & Efficiency",
+    "Safety & Drift",
+    "Business & ROI",
+    "Trace Viewer",
+])
+
+with tab_perf:
+    a = kpis["agent_performance"]
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Task success rate", f"{a['task_success_rate']*100:.1f}%")
+    c2.metric("Completion time", f"{a['task_completion_time_s']:.1f}s")
+    c3.metric("Error rate", f"{a['error_rate']*100:.1f}%")
+    c4.metric("Hallucination rate", f"{a['hallucination_rate']:.3f}")
+    st.bar_chart(pd.DataFrame({"metric": ["tool_success", "tool_failure"], "value": [a["tool_call_success"], a["tool_call_failure"]]}), x="metric", y="value")
+
+with tab_mentoring:
+    m = kpis["mentoring_outcomes"]
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Session duration", f"{m['session_duration_s']:.1f}s")
+    c2.metric("Retention D7", f"{m['retention_d7']*100:.1f}%")
+    c3.metric("Retention D30", f"{m['retention_d30']*100:.1f}%")
+    c4.metric("Goal progress", f"{m['mentoring_goal_progress']*100:.1f}%")
+    st.write({"action_adoption_rate": m["action_adoption_rate"], "satisfaction": m["satisfaction_rating"], "nps": m["nps"]})
+
+with tab_cost:
+    c = kpis["cost_efficiency"]
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("Tokens/task", f"{c['token_usage_per_task']:.1f}")
+    c2.metric("Cost/interaction", f"{c['cost_per_interaction']:.4f}")
+    c3.metric("Latency/step", f"{c['latency_per_step_ms']:.1f}ms")
+    c4.metric("Tool efficiency", f"{c['tool_call_efficiency']*100:.1f}%")
+    c5.metric("Caching efficiency", f"{c['caching_efficiency']*100:.1f}%")
+
+with tab_safety:
+    s = kpis["reliability_safety"]
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("Uptime", f"{s['uptime']*100:.1f}%")
+    c2.metric("Safety violations", s["safety_violations"])
+    c3.metric("Consistency", f"{s['response_consistency']:.3f}")
+    c4.metric("Regression drift", f"{s['regression_drift']:.3f}")
+    c5.metric("Hallucination score", f"{s['hallucination_scoring']:.3f}")
+
+with tab_business:
+    b = kpis["business_value"]
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Productivity lift", f"{b['productivity_lift']*100:.1f}%")
+    c2.metric("Goal completion", f"{b['goal_completion']*100:.1f}%")
+    c3.metric("ROI", f"{b['roi_metrics']:.2f}")
+    funnel_df = pd.DataFrame(b["conversion_funnel"])
+    if not funnel_df.empty:
+        st.bar_chart(funnel_df, x="conversion_stage", y="count")
+
+with tab_trace:
+    if not history.empty:
+        st.line_chart(history.set_index("day")[["success_rate", "avg_tokens", "avg_cost", "plan_fidelity"]])
+    conn = get_connection(agentops_db_path)
+    try:
+        sessions_df = pd.read_sql_query("SELECT session_id, user_id, started_at, status, success FROM agent_sessions ORDER BY started_at DESC LIMIT 200", conn)
+        events_df = pd.read_sql_query("SELECT session_id, event_type, step_index, latency_ms, hallucination_score, consistency_score FROM agent_events ORDER BY event_id DESC LIMIT 500", conn)
+        tools_df = pd.read_sql_query("SELECT session_id, tool_name, success, latency_ms FROM tool_calls ORDER BY tool_call_id DESC LIMIT 500", conn)
+    finally:
+        conn.close()
+    st.dataframe(sessions_df, use_container_width=True)
+    st.markdown("**Event timeline**")
+    st.dataframe(events_df, use_container_width=True)
+    st.markdown("**Tool-call waterfall (latency)**")
+    st.dataframe(tools_df, use_container_width=True)
+
+if auto_refresh:
+    st.caption("Auto-refresh activé (rafraîchissez la page toutes les 30s).")
 
 with st.sidebar:
     st.header("⚙️ Paramètres simulation")
